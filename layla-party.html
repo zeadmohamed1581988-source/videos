@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>عيد ميلاد ليلي</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05070a; overflow: hidden; font-family: Tahoma, Arial, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
+  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 2; background: #05070a; }
+  #start button {
+    background: rgba(255, 255, 255, 0.06); border: 1px solid #ff4d88; color: #ff4d88;
+    padding: 14px 34px; font-size: 18px; font-family: inherit; border-radius: 999px;
+    cursor: pointer; box-shadow: 0 0 18px rgba(255, 77, 136, 0.35);
+  }
+  #start.hide { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="start"><button id="btn">ابدأ</button></div>
+
+<script>
+// ===== المحتوى والتوقيت (بالثواني من بداية الأغنية) =====
+const END_AT = 194;   // الجملة الأخيرة الكبيرة
+
+const COUNTS = [
+  { t: '3', at: 0.8 }, { t: '2', at: 1.9 }, { t: '1', at: 3.0 },
+  { t: '3', at: 99.0 }, { t: '2', at: 100.1 }, { t: '1', at: 101.2 }
+];
+
+const WORDS = [
+  { t: 'كل سنة', at: 4.6 }, { t: 'وإنتي', at: 6.8 }, { t: 'طيبة', at: 9.0 },
+  { t: 'يا', at: 11.2 }, { t: 'ليلي', at: 13.4 }, { t: 'بحبك', at: 15.6 },
+  { t: 'عيد', at: 133 }, { t: 'ميلاد', at: 134.6 }, { t: 'سعيد', at: 136.2 }, { t: 'يا ليلي', at: 137.8 }
+];
+
+// أشكال بنقط
+const DOTS = [
+  { n: 'flower', at: 18.0, c: 'ربنا يفرحك كل يوم يا ليلي' },
+  { n: 'butterfly', at: 20.6, c: 'عمرك كله فرحة وضحكة يا قمري' },
+  { n: 'star', at: 23.2, c: 'إنتي النجمة اللي بتنور أيامنا يا ليلي' },
+  { n: 'sun', at: 25.8, c: 'كل سنة وإنتي أحلى وأنور يا لولي' },
+  { n: 'infinity', at: 28.4, c: 'فرحتك ما تخلصش يا ليلاوي' },
+  { n: 'spiral', at: 31.0, c: 'كل سنة أحلى من اللي قبلها' },
+  { n: 'rose', at: 33.6, c: 'وردة في عيد ميلادك يا ليلوة' },
+  { n: 'butterfly', at: 103.0, c: 'خفيفة زي الفراشة يا ليلي' },
+  { n: 'star', at: 105.6, c: 'كل سنة وإنتي في فرح يا قمري' },
+  { n: 'sun', at: 108.2, c: 'دفا وفرحة في عيد ميلادك' },
+  { n: 'infinity', at: 110.8, c: 'وعمرك كله حلو يا ليلي' },
+  { n: 'spiral', at: 113.4, c: 'كل لفة فيها ذكرى حلوة يا لولي' },
+  { n: 'rose', at: 116.0, c: 'ورد كتير ليكي يا ليلوة' }
+];
+
+// أشكال بكلام بيتكتب على الخط
+const PATHS = [
+  { n: 'heart', at: 38.2, text: 'كل سنة وإنتي طيبة يا ليلي', center: 'عيد ميلاد سعيد\nيا ليلي' },
+  { n: 'flower', at: 62.0, text: 'ليلو قمري كل سنة', center: '' },
+  { n: 'butterfly', at: 65.2, text: 'ربنا يحفظك يا ليلي', center: '' },
+  { n: 'star', at: 68.4, text: 'فرحة ودعوة لليلي', center: '' },
+  { n: 'infinity', at: 71.6, text: 'عمرك كله فرحة', center: '' },
+  { n: 'spiral', at: 74.8, text: 'كل سنة أحلى يا لولي', center: '' },
+  { n: 'rose', at: 78.0, text: 'ورد وفرحة لليلوة', center: '' },
+  { n: 'heart', at: 81.2, text: 'إنتي أحلى هدية يا ليلي', center: 'كل سنة\nيا أحلى ليلي' },
+  { n: 'heart', at: 140, text: 'عيد ميلاد سعيد يا ليلي', center: 'كل سنة\nوإنتي طيبة' }
+];
+
+// بعد القلب: نجمة مرسومة بكلام
+PATHS.push({ n: 'star', at: 185, text: 'ليلي كل يوم أحلى يا ليلي', center: '' });
+
+// قلوب بنقط
+const HEARTS = [
+  { at: 119.0, center: 'عيد ميلاد سعيد\nيا ليلي' },
+  { at: 172.0, center: 'مبروك يا ليلي\nعمرك كله فرحة' }
+];
+
+// الجمل اللي تحت، كل مجموعة ليها بداية ومسافة بين الجمل
+const SUBS = [
+  { at: 40.5, every: 2.6, lines: [
+    'كل سنة وإنتي طيبة يا ليلي',
+    'يا أحلى ليلو في الدنيا كلها',
+    'النهارده يومك وكل الدنيا بتحتفل بيكي',
+    'ربنا يحقق كل حاجة بتتمنيها',
+    'سنة جديدة وحلوة عليكي يا قمري',
+    'يا ليلاوي، عمرك كله يكون فرح',
+    'كل عام وإنتي في حضن الحب',
+    'عيد ميلاد سعيد يا ليلوة'
+  ] },
+  { at: 84, every: 2.8, lines: [
+    'النهارده بتحتفلي وأنا فرحان عشانك',
+    'ولما تطفي الشمعة، اتمني كل اللي في قلبك',
+    'أتمنى ترجعي تضحكي كل يوم',
+    'أحلى هدية إنك موجودة',
+    'كل سنة وإنتي قمر الدنيا',
+    'واللي جاي يكون أحلى من اللي فات يا ليلي'
+  ] },
+  { at: 124, every: 3.2, lines: [
+    'عيد ميلادك يوم ما ينتسيش',
+    'حاسس إن الدنيا كلها بتحتفل معاكي',
+    'كل ما أفتكر ضحكتك أفرح',
+    'خليكي دايماً بالفرحة دي يا لولي',
+    'وأوعدك إن الفرحة دي ما تخلصش يا ليلي'
+  ] },
+  { at: 162, every: 3.4, lines: [
+    'عيد ميلاد سعيد أكتر من أي كلام',
+    'وأكتر من اللي أقدر أعبر عنه',
+    'عشان كده هفضل أقول كل سنة يا ليلو',
+    'إنتي أحلى حاجة في الدنيا يا قمري',
+    'وشكراً إنك موجودة يا ليلي'
+  ] },
+  { at: 176, every: 2.2, lines: [
+    'الاحتفال بيخلص، بس فرحتي بيكي لأ',
+    'كل سنة وإنتي طيبة يا ليلو',
+    'يا قمري ويا حبيبتي ويا ليلاوي',
+    'مبروك يا ليلي من كل قلبي'
+  ] }
+];
+
+// ============================================================
+const audio = new Audio('/_blob/08909b8c8b565634dbbcd1b6ce0f7264');
+audio.preload = 'auto';
+
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const off = document.createElement('canvas');
+const octx = off.getContext('2d', { willReadFrequently: true });
+const FONT = 'Tahoma, Arial, sans-serif';
+const FS = 18, N = 900;
+const P = [], hearts = [], sparkles = [], petals = [];
+let W = 0, H = 0, cols = [], vignette = null, vW = 0, vH = 0;
+let started = false, curIdx = -2, particlesFaded = false, flashA = 0;
+let pulse = 0, audioFailed = false, clockStart = 0;
+let actx = null, analyser = null, freq = null;
+let wordSize = 40, pathFs = 16, pathWords = [], heartS = 1, heartCY = 0;
+
+const ITEMS = [];
+COUNTS.forEach(c => ITEMS.push({ kind: 'count', txt: c.t, start: c.at }));
+WORDS.forEach(w => ITEMS.push({ kind: 'word', txt: w.t, start: w.at }));
+DOTS.forEach(d => ITEMS.push({ kind: 'dots', name: d.n, caption: d.c, start: d.at }));
+PATHS.forEach(p => ITEMS.push({ kind: 'path', name: p.n, text: p.text, center: p.center, start: p.at }));
+HEARTS.forEach(h => ITEMS.push({ kind: 'heart', center: h.center, start: h.at }));
+ITEMS.push({ kind: 'word', txt: 'مبروك يا ليلي', start: END_AT, final: true });
+ITEMS.sort((a, b) => a.start - b.start);
+const BOOMS = [176.0, 177.8, 179.6, 182.0, 188.0, 190.5];
+let boomIdx = 0;
+ITEMS.forEach((it, i) => { it.dur = i + 1 < ITEMS.length ? ITEMS[i + 1].start - it.start : 999; });
+
+function curColor(t) {
+  if (t < 60) return '#ff4d88';
+  if (t < 100) return '#c9a2ff';
+  if (t < 140) return '#ffb08a';
+  return '#ff6fa3';
+}
+
+function resize() {
+  W = innerWidth; H = innerHeight;
+  cv.width = W; cv.height = H;
+  cols = [];
+  for (let i = 0; i < Math.ceil(W / FS); i++) cols.push(Math.random() * H / FS);
+  vignette = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vignette.addColorStop(0, 'rgba(0,0,0,0)');
+  vignette.addColorStop(1, 'rgba(0,0,0,0.75)');
+}
+addEventListener('resize', resize);
+resize();
+for (let i = 0; i < N; i++) P.push({ x: Math.random() * W, y: Math.random() * H, tx: 0, ty: 0, a: 0, ta: 0, ph: Math.random() * 6.28 });
+for (let i = 0; i < 25; i++) petals.push({ fx: Math.random(), fy: Math.random(), s: 6 + Math.random() * 8, sp: 0.4 + Math.random() * 0.6, sw: Math.random() * 6.28 });
+
+// ----- الصوت والنبض -----
+function setupAudio() {
+  try {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = actx.createMediaElementSource(audio);
+    analyser = actx.createAnalyser();
+    analyser.fftSize = 256;
+    src.connect(analyser);
+    analyser.connect(actx.destination);
+    freq = new Uint8Array(analyser.frequencyBinCount);
+  } catch (e) { analyser = null; }
+  if (actx && actx.state === 'suspended') actx.resume();
+}
+function readPulse() {
+  if (!analyser) return;
+  analyser.getByteFrequencyData(freq);
+  let s = 0;
+  for (let i = 0; i < 6; i++) s += freq[i];
+  pulse = Math.max(s / 6 / 255, pulse * 0.88);
+}
+function songTime(now) {
+  return audioFailed ? (now - clockStart) / 1000 : audio.currentTime;
+}
+function play() {
+  started = true;
+  curIdx = -2;
+  audioFailed = false;
+  clockStart = performance.now();
+  audio.currentTime = 0;
+  const p = audio.play();
+  if (p && p.catch) p.catch(function () { audioFailed = true; clockStart = performance.now(); });
+}
+
+// ----- ألوان وأشكال وخطوط -----
+const glowCache = {}, heartSprites = {};
+function glow(color) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 96;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+  gr.addColorStop(0, color + '66');
+  gr.addColorStop(1, color + '00');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 96, 96);
+  return c;
+}
+function glowFor(c) { if (!glowCache[c]) glowCache[c] = glow(c); return glowCache[c]; }
+function heartSprite(size, color) {
+  const key = color + '|' + Math.round(size);
+  if (!heartSprites[key]) {
+    const k = Math.round(size);
+    const c = document.createElement('canvas');
+    c.width = k + 4; c.height = k + 4;
+    const g = c.getContext('2d');
+    g.fillStyle = color;
+    g.font = k + 'px ' + FONT;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('♥', (k + 4) / 2, (k + 4) / 2);
+    heartSprites[key] = c;
+  }
+  return heartSprites[key];
+}
+
+// نقطة على منحنى الشكل (u من 0 لـ 1)
+function curve(name, u) {
+  const R = Math.min(W, H) * 0.26;
+  const cx = W / 2, cy = H / 2 - H * 0.05;
+  const t2 = u * Math.PI * 2;
+  if (name === 'flower') { const r = R * (0.7 + 0.3 * Math.cos(5 * t2)); return [cx + r * Math.cos(t2), cy + r * Math.sin(t2)]; }
+  if (name === 'star') { const r = R * (0.45 + 0.55 * Math.pow(Math.abs(Math.cos(2.5 * t2)), 3)); return [cx + r * Math.cos(t2), cy + r * Math.sin(t2)]; }
+  if (name === 'rose') { const r = R * Math.cos(4 * t2); return [cx + r * Math.cos(t2), cy + r * Math.sin(t2)]; }
+  if (name === 'infinity') { const a = R * 1.25; const d = 1 + Math.pow(Math.sin(t2), 2); return [cx + a * Math.cos(t2) / d, cy + a * Math.sin(t2) * Math.cos(t2) / d]; }
+  if (name === 'spiral') { const r = R * u; const t = u * 6 * Math.PI; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; }
+  if (name === 'butterfly') {
+    const t = u * 12 * Math.PI;
+    const b = Math.exp(Math.cos(t)) - 2 * Math.cos(4 * t) - Math.pow(Math.sin((2 * t - Math.PI) / 24), 5);
+    const sc = R / 4.2;
+    return [cx + Math.sin(t) * b * sc, cy - Math.cos(t) * b * sc];
+  }
+  // heart (default)
+  const sc = Math.min(W, H) / 36;
+  const hx = 16 * Math.pow(Math.sin(t2), 3);
+  const hy = -(13 * Math.cos(t2) - 5 * Math.cos(2 * t2) - 2 * Math.cos(3 * t2) - Math.cos(4 * t2));
+  return [W / 2 + hx * sc, cy + hy * sc];
+}
+
+function dotsPoints(name) {
+  const pts = [];
+  const R = Math.min(W, H) * 0.26;
+  const cx = W / 2, cy = H / 2 - H * 0.05;
+  if (name === 'sun') {
+    for (let i = 0; i < N; i++) {
+      if (i % 3 === 0) {
+        const t = Math.random() * Math.PI * 2;
+        pts.push({ x: cx + R * 0.55 * Math.cos(t), y: cy + R * 0.55 * Math.sin(t) });
+      } else {
+        const a = Math.floor(Math.random() * 12) * Math.PI / 6;
+        const rr = R * (0.72 + 0.28 * Math.random());
+        pts.push({ x: cx + rr * Math.cos(a), y: cy + rr * Math.sin(a) });
+      }
+    }
+    return pts;
+  }
+  for (let i = 0; i < N; i++) { const p = curve(name, Math.random()); pts.push({ x: p[0], y: p[1] }); }
+  return pts;
+}
+
+function heartPoints() {
+  const pts = [];
+  for (let i = 0; i < N; i++) { const p = curve('heart', Math.random()); pts.push({ x: p[0], y: p[1] }); }
+  return pts;
+}
+
+function buildPathWords(name, text) {
+  pathFs = Math.round(Math.min(Math.max(Math.min(W, H) * 0.042, 13), 17));
+  const pts = [];
+  const M = 720;
+  for (let i = 0; i <= M; i++) { const p = curve(name, i / M); pts.push({ x: p[0], y: p[1] }); }
+  const L = [0];
+  for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const total = L[L.length - 1];
+  const words = text.split(' ');
+  pathWords = [];
+  octx.font = 'bold ' + pathFs + 'px ' + FONT;
+  let cursor = 0, k = 0;
+  const gap = pathFs * 0.5;
+  while (k < 200) {
+    const w = words[k % words.length];
+    const width = octx.measureText(w).width;
+    const mid = cursor + width / 2;
+    if (mid + width / 2 > total) break;
+    let lo = 0, hi = L.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m] < mid) lo = m; else hi = m; }
+    const p0 = pts[lo], p1 = pts[lo + 1];
+    const seg = (L[lo + 1] - L[lo]) || 1;
+    const f = (mid - L[lo]) / seg;
+    pathWords.push({ txt: w, x: p0.x + (p1.x - p0.x) * f, y: p0.y + (p1.y - p0.y) * f, ang: Math.atan2(p1.y - p0.y, p1.x - p0.x), t: mid / total });
+    cursor += width + gap;
+    k++;
+  }
+}
+
+function textPoints(txt, size) {
+  off.width = W; off.height = H;
+  octx.fillStyle = '#fff';
+  octx.textAlign = 'center';
+  octx.textBaseline = 'middle';
+  octx.font = 'bold ' + size + 'px ' + FONT;
+  const lines = txt.split('\n');
+  const lh = size * 1.4;
+  lines.forEach(function (l, i) { octx.fillText(l, W / 2, H / 2 + (i - (lines.length - 1) / 2) * lh); });
+  const d = octx.getImageData(0, 0, W, H).data;
+  const step = Math.max(2, Math.round(size / 26));
+  const pts = [];
+  for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) if (d[(y * W + x) * 4 + 3] > 128) pts.push({ x: x, y: y });
+  return pts;
+}
+
+function fit(txt, maxSize, maxW) {
+  octx.font = 'bold 100px ' + FONT;
+  let w = 0;
+  txt.split('\n').forEach(function (l) { w = Math.max(w, octx.measureText(l).width); });
+  return Math.min(maxSize, (maxW / w) * 100);
+}
+
+function setTargets(pts) {
+  for (let i = 0; i < N; i++) {
+    const p = P[i];
+    if (pts.length) {
+      const q = pts[Math.floor(Math.random() * pts.length)];
+      p.tx = q.x + (Math.random() - 0.5) * 2;
+      p.ty = q.y + (Math.random() - 0.5) * 2;
+      p.ta = 1;
+    } else p.ta = 0;
+  }
+}
+
+function burst() {
+  const cy = H / 2 - H * 0.05;
+  for (let i = 0; i < 40; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = 1 + Math.random() * 3;
+    sparkles.push({ x: W / 2, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1 });
+  }
+}
+
+// ----- بداية كل عنصر -----
+function beginItem(it) {
+  particlesFaded = false;
+  hearts.length = 0;
+  heartS = Math.min(W, H) / 36;
+  heartCY = H / 2 - H * 0.05;
+  if (it.kind === 'count') {
+    setTargets(textPoints(it.txt, Math.round(Math.min(H * 0.45, W * 0.7))));
+  } else if (it.kind === 'word') {
+    wordSize = Math.round(fit(it.txt, it.final ? H * 0.3 : H * 0.26, W * 0.9));
+    setTargets(textPoints(it.txt, wordSize));
+  } else if (it.kind === 'dots') {
+    setTargets(dotsPoints(it.name));
+    burst();
+    flashA = 0.22;
+  } else if (it.kind === 'path') {
+    setTargets([]);
+    buildPathWords(it.name, it.text);
+    burst();
+    flashA = 0.22;
+  } else if (it.kind === 'heart') {
+    setTargets(heartPoints());
+    burst();
+    flashA = 0.3;
+  }
+}
+
+// ----- الرسم -----
+function drawRain() {
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(5, 7, 10, 0.16)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.font = FS + 'px monospace';
+  ctx.fillStyle = '#cfd8dc';
+  for (let i = 0; i < cols.length; i++) {
+    ctx.globalAlpha = 0.25 + Math.random() * 0.45;
+    ctx.fillText(Math.random() < 0.5 ? '0' : '1', i * FS, cols[i] * FS);
+    cols[i] += (0.4 + Math.random() * 0.4) * (1 + pulse * 2.5);
+    if (cols[i] * FS > H && Math.random() > 0.975) cols[i] = 0;
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawVignette() {
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawParticles(now, t) {
+  const color = curColor(t);
+  ctx.fillStyle = curIdx >= 0 && ITEMS[curIdx].kind === 'count' ? '#ffffff' : color;
+  const hearty = curIdx >= 0 && (ITEMS[curIdx].kind === 'heart' || ITEMS[curIdx].kind === 'dots');
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i];
+    p.x += (p.tx - p.x) * 0.09;
+    p.y += (p.ty - p.y) * 0.09;
+    p.a += (p.ta - p.a) * 0.08;
+    if (p.a < 0.03) continue;
+    const jx = hearty ? Math.sin(now / 350 + p.ph) * (1.5 + pulse * 4) : 0;
+    ctx.globalAlpha = p.a;
+    ctx.fillRect(p.x + jx, p.y, 3, 3);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawWord(txt, t) {
+  const color = curColor(t);
+  const gg = ctx.createLinearGradient(0, H / 2 - wordSize, 0, H / 2 + wordSize);
+  gg.addColorStop(0, '#ffffff');
+  gg.addColorStop(1, color);
+  ctx.save();
+  ctx.fillStyle = gg;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 14;
+  ctx.font = 'bold ' + wordSize + 'px ' + FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(txt, W / 2, H / 2 - H * 0.05);
+  ctx.restore();
+}
+
+function drawCaption(text, tt, dur, t) {
+  if (tt < 0.8) return;
+  const R = Math.min(W, H) * 0.26;
+  const cy = H / 2 - H * 0.05;
+  const a = Math.min(1, (tt - 0.8) / 0.5) * Math.min(1, Math.max(0, (dur - tt) / 0.3));
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, a);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold ' + Math.round(Math.min(W * 0.05, 19)) + 'px ' + FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, W / 2, cy + R + H * 0.05);
+  ctx.restore();
+}
+
+function drawPathWords(tt, t) {
+  const prog = Math.min(1, Math.max(0, (tt - 0.1) / 1.8));
+  ctx.save();
+  ctx.font = 'bold ' + pathFs + 'px ' + FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = curColor(t);
+  for (const w of pathWords) {
+    const a = Math.min(1, Math.max(0, (prog - w.t) * 20));
+    if (a <= 0) continue;
+    let ang = w.ang;
+    if (Math.cos(ang) < 0) ang += Math.PI;
+    ctx.globalAlpha = a;
+    ctx.save();
+    ctx.translate(w.x, w.y);
+    ctx.rotate(ang);
+    ctx.fillText(w.txt, 0, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawCenter(text, tt, t) {
+  if (!text || tt < 1.2) return;
+  const color = curColor(t);
+  ctx.save();
+  const gs = heartS * 13 * (1 + pulse * 0.2);
+  ctx.globalAlpha = Math.min(1, tt / 1.2) * (0.22 + pulse * 0.2);
+  ctx.drawImage(glowFor(color), W / 2 - gs, heartCY - gs, gs * 2, gs * 2);
+  ctx.globalAlpha = Math.min(1, tt / 1.2);
+  ctx.fillStyle = color;
+  ctx.font = 'bold ' + Math.round(heartS * 3.0 * (1 + pulse * 0.08)) + 'px ' + FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lines = text.split('\n');
+  lines.forEach(function (l, i) { ctx.fillText(l, W / 2, heartCY + (i - (lines.length - 1) / 2) * heartS * 3.6); });
+  ctx.restore();
+}
+
+function drawHearts(t) {
+  if (Math.random() < 0.08 + pulse * 0.12) {
+    hearts.push({ x: Math.random() * W, y: H + 20, s: 10 + Math.random() * 12, v: 0.6 + Math.random() * 1.0, a: 0.25 + Math.random() * 0.5 });
+  }
+  const color = curColor(t);
+  ctx.save();
+  for (let i = hearts.length - 1; i >= 0; i--) {
+    const h = hearts[i];
+    h.y -= h.v * (1 + pulse);
+    if (h.y < -30) { hearts.splice(i, 1); continue; }
+    const img = heartSprite(h.s, color);
+    ctx.globalAlpha = h.a;
+    ctx.drawImage(img, h.x - img.width / 2, h.y - img.height / 2);
+  }
+  ctx.restore();
+}
+
+function drawSparkles() {
+  if (!sparkles.length) return;
+  ctx.fillStyle = '#ffffff';
+  for (let i = sparkles.length - 1; i >= 0; i--) {
+    const s = sparkles[i];
+    s.x += s.vx; s.y += s.vy; s.vx *= 0.97; s.vy *= 0.97; s.life -= 0.02;
+    if (s.life <= 0) { sparkles.splice(i, 1); continue; }
+    ctx.globalAlpha = s.life;
+    ctx.fillRect(s.x, s.y, 2.5, 2.5);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawPetals(t, color) {
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.35;
+  for (const p of petals) {
+    const y = (p.fy * H + t * p.sp * 25) % H;
+    const x = p.fx * W + Math.sin(t * 0.8 + p.sw) * 18;
+    ctx.beginPath();
+    ctx.ellipse(x, y, p.s * 0.5, p.s * 0.3, t * 0.5 + p.sw, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawSubs(t) {
+  for (const b of SUBS) {
+    const end = b.at + b.lines.length * b.every;
+    if (t < b.at || t >= end) continue;
+    const local = t - b.at;
+    const k = Math.floor(local / b.every);
+    const lt = local - k * b.every;
+    const text = b.lines[k];
+    const a = Math.min(1, lt / 0.25) * Math.min(1, (b.every - lt) / 0.3);
+    const shown = text.slice(0, Math.min(text.length, Math.floor(lt / 0.03) + 1));
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, a);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold ' + Math.round(Math.min(W * 0.052, 21)) + 'px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(shown, W / 2, H - 95);
+    ctx.restore();
+    return;
+  }
+}
+
+function drawEndHint() {
+  ctx.save();
+  ctx.globalAlpha = 0.7;
+  ctx.fillStyle = '#dddddd';
+  ctx.font = '14px ' + FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('اضغطي على الشاشة تشوفيها تاني', W / 2, H - 40);
+  ctx.restore();
+}
+
+
+// ===== احتفال: كونفيتي وبالونات =====
+const confetti = [];
+const CONF_COLORS = ['#ff8fb8', '#f5c96a', '#ffffff', '#9b8cff', '#7fe0c0'];
+for (let i = 0; i < 90; i++) {
+  confetti.push({ x: Math.random(), y: Math.random(), sp: 0.5 + Math.random() * 0.8, sw: Math.random() * 6.28, s: 4 + Math.random() * 5, c: CONF_COLORS[i % CONF_COLORS.length], r: Math.random() * 6.28 });
+}
+function drawConfetti(now) {
+  ctx.save();
+  for (const c of confetti) {
+    const y = (c.y * H + now * 0.05 * c.sp) % (H + 20) - 10;
+    const x = c.x * W + Math.sin(now / 500 + c.sw) * 14;
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = c.c;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(c.r + now / 600);
+    ctx.fillRect(-c.s / 2, -c.s / 4, c.s, c.s / 2);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+const BALLOON_COLORS = ['#ff8fb8', '#f5c96a', '#9b8cff', '#7fe0c0', '#ff6f6f', '#6fb8ff'];
+const balloons = [];
+for (let i = 0; i < 6; i++) balloons.push({ fx: (i + 0.5) / 6, sp: 0.5 + Math.random() * 0.4, ph: Math.random() * 6.28, c: BALLOON_COLORS[i] });
+function drawBalloons(now) {
+  ctx.save();
+  for (const b of balloons) {
+    const y = H + 80 - ((now / 1000 * b.sp * 40) % (H + 160));
+    const x = b.fx * W + Math.sin(now / 800 + b.ph) * 20;
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y + 22); ctx.lineTo(x, y + 60); ctx.stroke();
+    ctx.fillStyle = b.c;
+    ctx.beginPath(); ctx.ellipse(x, y, 16, 20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(x - 5, y - 7, 4, 6, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (started) readPulse();
+  const t = songTime(now);
+  const sx = 0, sy = 0;
+  ctx.save();
+  ctx.translate(sx, sy);
+  drawRain();
+  drawVignette();
+  if (started && pulse > 0.05) {
+    const beat = ctx.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, Math.max(W, H) * 0.6);
+    beat.addColorStop(0, curColor(t) + '66');
+    beat.addColorStop(1, curColor(t) + '00');
+    ctx.globalAlpha = Math.min(0.6, pulse * 0.5);
+    ctx.fillStyle = beat;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
+  if (!started) { ctx.restore(); return; }
+
+  let idx = -1;
+  for (let i = 0; i < ITEMS.length; i++) if (ITEMS[i].start <= t) idx = i;
+  if (idx !== curIdx) { curIdx = idx; if (idx >= 0) beginItem(ITEMS[idx]); }
+
+  if (idx >= 0) {
+    const it = ITEMS[idx];
+    const tt = t - it.start;
+    if (it.kind === 'word' && !particlesFaded && tt > 1.1) { particlesFaded = true; setTargets([]); }
+    const color = curColor(t);
+
+    if (it.kind === 'heart' || it.kind === 'path') { /* خلفية القلب */ }
+    if (it.kind === 'heart') drawHearts(t);
+    if (it.kind === 'word' || it.kind === 'dots' || it.kind === 'path') drawPetals(t, color);
+    drawSparkles();
+
+    drawParticles(now, t);
+    if (it.kind === 'word' && tt > 1.1) drawWord(it.txt, t);
+    if (it.kind === 'dots') drawCaption(it.caption, tt, it.dur, t);
+    if (it.kind === 'path') {
+      drawPathWords(tt, t);
+      const pc = PATHS.find(function (p) { return p.at === it.start; });
+      if (pc && pc.center) drawCenter(pc.center, tt, t);
+    }
+    if (it.kind === 'heart') drawCenter(it.center, tt, t);
+  }
+
+  drawConfetti(now);
+  drawBalloons(now);
+  if (t < BOOMS[0] - 1) boomIdx = 0;
+  while (boomIdx < BOOMS.length && t >= BOOMS[boomIdx]) { burst(); flashA = 0.18; boomIdx++; }
+  drawSubs(t);
+  if (flashA > 0.01) {
+    ctx.globalAlpha = flashA;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+    flashA *= 0.9;
+  }
+  if (t > 198) drawEndHint();
+  ctx.restore();
+}
+
+const overlay = document.getElementById('start');
+document.getElementById('btn').addEventListener('click', function () {
+  overlay.classList.add('hide');
+  setupAudio();
+  play();
+});
+cv.addEventListener('click', function () { if (started) play(); });
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
